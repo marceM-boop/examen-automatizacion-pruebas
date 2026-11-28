@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://apache.org"
+         xmlns:xsi="http://w3.org"
+         xsi:schemaLocation="http://apache.org http://apache.org">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- Identificadores principales del proyecto (Línea base) -->
+    <groupId>com.iplacex</groupId>
+    <artifactId>examen-automatizacion-pruebas</artifactId>
+    <version>1.0.0</version>
+
+    <!-- Propiedades globales para asegurar consistencia de versiones -->
+    <properties>
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <junit.version>5.10.2</junit.version>
+        <selenium.version>4.18.1</selenium.version>
+    </properties>
+
+    <!-- Gestión centralizada de dependencias para pruebas automatizadas -->
+    <dependencies>
+        <!-- JUnit 5: Framework para pruebas unitarias y de integración -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Selenium Java: Framework para pruebas funcionales / E2E web -->
+        <dependency>
+            <groupId>org.seleniumhq.selenium</groupId>
+            <artifactId>selenium-java</artifactId>
+            <version>${selenium.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <!-- Configuración de Plugins para el ciclo de vida de Maven -->
+    <build>
+        <plugins>
+            <!-- Maven Surefire Plugin: Permite ejecutar pruebas en la fase 'mvn test' -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>
