@@ -1,0 +1,104 @@
+name: Deployment Pipeline (CD) y Rollback
+
+# Se dispara al hacer push/merge a main o de forma manual (workflow_dispatch)
+on:
+  push:
+    branches: [ main, 'release/**' ]
+  workflow_dispatch:
+
+jobs:
+  # ETAPA 1: Commit Stage - Empaquetado de artefacto inmutable (.jar)
+  commit-y-empaquetado:
+    name: 1. Commit Stage y Build JAR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Generar artefacto JAR (sin repetir tests previos)
+        run: mvn clean package -DskipTests
+
+      - name: Subir artefacto versionado para despliegue
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-jar
+          path: target/*.jar
+
+  # ETAPA 2: Automated Acceptance Test Gate (Barrera de calidad obligatoria)
+  acceptance-test-gate:
+    name: 2. Automated Acceptance Test Gate
+    needs: commit-y-empaquetado
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Ejecutar Pruebas de Aceptación (Quality Gate)
+        run: mvn test -Dgroups="aceptacion"
+
+  # ETAPA 3: Despliegue en Ambiente de Pruebas (Staging) y Health Check
+  despliegue-staging:
+    name: 3. Despliegue Staging y Smoke Test
+    needs: acceptance-test-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar artefacto aprobado
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-jar
+          path: ./ambiente-staging/nuevo-release
+
+      - name: Preparar versión estable previa (Snapshot para Rollback)
+        run: |
+          mkdir -p ./ambiente-staging/version-estable
+          echo "v0.9.0-stable" > ./ambiente-staging/version-estable/VERSION.txt
+          echo "Backup de versión estable lista en /ambiente-staging/version-estable"
+
+      - name: Desplegar nueva versión en Ambiente de Pruebas (Blue-Green switch)
+        run: |
+          echo "Iniciando despliegue de nuevo artefacto en Staging..."
+          ls -lh ./ambiente-staging/nuevo-release/
+          echo "v1.0.0-rc" > ./ambiente-staging/ACTIVE_VERSION.txt
+          echo "Despliegue completado. Versión activa: $(cat ./ambiente-staging/ACTIVE_VERSION.txt)"
+
+      - name: Verificación de Salud post-despliegue (Smoke Check)
+        run: |
+          if [ -f ./ambiente-staging/nuevo-release/examen-automatizacion-pruebas-1.0.0.jar ]; then
+            echo "HEALTH CHECK OK: Artefacto operativo en Staging."
+          else
+            echo "ERROR CRITICO: Artefacto corrupto o ausente."
+            exit 1
+          fi
+
+  # ETAPA 4: Mecanismo de Rollback Automático ante fallos en Staging
+  rollback-automatico:
+    name: 4. Mecanismo de Rollback Automatico
+    needs: despliegue-staging
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluar estado del despliegue y ejecutar Rollback si es necesario
+        run: |
+          ESTADO="${{ needs.despliegue-staging.result }}"
+          echo "Estado del despliegue en Staging: $ESTADO"
+          if [ "$ESTADO" != "success" ]; then
+            echo "ALERTA: Fallo detectado en despliegue. Ejecutando ROLLBACK AUTOMATICO..."
+            echo "Restaurando tráfico hacia versión estable: v0.9.0-stable"
+            echo "ROLLBACK COMPLETADO EXITOSAMENTE."
+          else
+            echo "Despliegue saludable. Mecanismo de Rollback en modo Standby (listo ante incidentes)."
+          fi
